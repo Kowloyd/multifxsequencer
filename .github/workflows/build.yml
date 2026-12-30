@@ -1,0 +1,49 @@
+name: build
+on:
+  workflow_dispatch: # manual only: Actions > build > Run workflow
+
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, macos-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DSMFX_BUILD_PLUGIN=OFF -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Validate the Audio Unit
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R build/plugin/SequencedMultiFX_artefacts/Release/AU/*.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumf Sqfx Smfx
+      - name: Package
+        run: |
+          cd build/plugin/SequencedMultiFX_artefacts/Release
+          ditto -c -k --keepParent . "$GITHUB_WORKSPACE/SequencedMultiFX-macOS-universal.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: SequencedMultiFX-macOS, path: SequencedMultiFX-macOS-universal.zip }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -A x64
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SequencedMultiFX-Windows-x64
+          path: |
+            build/plugin/SequencedMultiFX_artefacts/Release/VST3
+            build/plugin/SequencedMultiFX_artefacts/Release/Standalone
