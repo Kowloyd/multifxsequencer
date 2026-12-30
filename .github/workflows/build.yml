@@ -1,9 +1,16 @@
 name: build
 on:
   workflow_dispatch: # manual only: Actions > build > Run workflow
+    inputs:
+      platform:
+        description: What to build
+        type: choice
+        options: [windows, macos, all]
+        default: windows
 
 jobs:
   core:
+    if: inputs.platform == 'all'
     strategy:
       fail-fast: false
       matrix: { os: [ubuntu-latest, macos-latest, windows-latest] }
@@ -15,6 +22,7 @@ jobs:
       - run: ctest --test-dir build -C Release --output-on-failure
 
   macos:
+    if: inputs.platform == 'macos' || inputs.platform == 'all'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +43,7 @@ jobs:
         with: { name: SequencedMultiFX-macOS, path: SequencedMultiFX-macOS-universal.zip }
 
   windows:
+    if: inputs.platform == 'windows' || inputs.platform == 'all'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
